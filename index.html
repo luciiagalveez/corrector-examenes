@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#183b35"><title>Corrector de exámenes</title><link rel="stylesheet" href="styles.css">
+</head>
+<body><main class="app">
+<header><div class="eyebrow">CORRECCIÓN DE EXÁMENES</div><h1>Corrector de exámenes</h1><p>Selecciona el modelo y sube una fotografía de la hoja contestada.</p></header>
+<section class="panel">
+<label>1. Modelo de examen</label>
+<div class="models" id="models"><button class="model active" data-model="0">0</button><button class="model" data-model="A">A</button><button class="model" data-model="B">B</button><button class="model" data-model="E">E</button></div>
+<label for="photo">2. Fotografía del examen</label>
+<input id="photo" type="file" accept="image/png,image/jpeg,image/webp" capture="environment">
+<div id="previewWrap" hidden><img id="preview" alt="Vista previa del examen"><button id="removePhoto" class="secondary" type="button">Quitar fotografía</button></div>
+<p class="hint">Para esta primera versión de prueba, utiliza la imagen completa de la hoja, en vertical y sin recortar. El reconocimiento está calibrado con los círculos rojos del ejemplo.</p>
+</section>
+<section class="panel">
+<div class="section-head"><div><div class="step">3. Resultado</div><h2>Corrección automática</h2></div><span class="tag">20 preguntas</span></div>
+<button id="grade" class="primary" disabled>Procesar examen</button>
+<div id="result" aria-live="polite"></div>
+</section>
+<footer>Opciones: A, B y E. La clave se carga desde un archivo independiente.</footer>
+</main>
+<script src="respuestas.js"></script><script src="coordenadas.js"></script><script src="app.js"></script>
+</body></html>
