@@ -5,21 +5,22 @@
 <meta name="theme-color" content="#183b35"><title>Corrector de exámenes</title><link rel="stylesheet" href="styles.css">
 </head>
 <body><main class="app">
-<header><div class="eyebrow">CORRECCIÓN DE EXÁMENES</div><h1>Corrector de exámenes</h1><p>Selecciona el modelo y sube una fotografía de la hoja contestada.</p></header>
+<header><div class="eyebrow">CORRECCIÓN DE EXÁMENES</div><h1>Corrector de exámenes</h1><p>Selecciona el modelo y añade una foto de la hoja contestada.</p></header>
 <section class="panel">
 <label>1. Modelo de examen</label>
-<div class="models" id="models"><button class="model active" data-model="0">0</button><button class="model" data-model="A">A</button><button class="model" data-model="B">B</button><button class="model" data-model="E">E</button></div>
+<div class="models" id="models"><button type="button" class="model active" data-model="0">0</button><button type="button" class="model" data-model="A">A</button><button type="button" class="model" data-model="B">B</button><button type="button" class="model" data-model="E">E</button></div>
 <label for="photo">2. Fotografía del examen</label>
 <input id="photo" type="file" accept="image/png,image/jpeg,image/webp">
 <div id="previewWrap" hidden><img id="preview" alt="Vista previa del examen"><button id="removePhoto" class="secondary" type="button">Quitar fotografía</button></div>
-<p class="hint">Puedes hacer una foto o elegir una imagen de la galería. Para procesarla, debe verse la hoja completa, en vertical y sin recortar, incluidos sus cuatro bordes.</p>
+<p class="hint">Puedes hacer una foto o elegirla de la galería. Intenta incluir la hoja completa, con sus cuatro bordes. Se admite cierta inclinación y tinta azul o negra.</p>
 </section>
 <section class="panel">
 <div class="section-head"><div><div class="step">3. Resultado</div><h2>Corrección automática</h2></div><span class="tag">20 preguntas</span></div>
-<button id="grade" class="primary" disabled>Procesar examen</button>
+<button id="grade" class="primary" type="button" disabled>Procesar examen</button>
 <div id="result" aria-live="polite"></div>
 </section>
-<footer>Opciones: A, B y E. La clave se carga desde un archivo independiente.</footer>
+<footer>Opciones A, B y E. La imagen se procesa en el navegador.</footer>
 </main>
-<script src="respuestas.js"></script><script src="coordenadas.js"></script><script src="app.js"></script>
+<script src="respuestas.js"></script><script src="coordenadas.js"></script>
+<script async src="https://docs.opencv.org/4.x/opencv.js"></script><script src="app.js"></script>
 </body></html>
