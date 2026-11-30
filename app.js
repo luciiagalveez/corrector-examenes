@@ -1,54 +1,69 @@
-let selectedModel="0", imageEl=null, corners=[], cvReady=false;
+let selectedModel="0", imageEl=null, corners=[];
 const photo=document.getElementById("photo"), canvas=document.getElementById("cornerCanvas"), ctx=canvas.getContext("2d");
 const panel=document.getElementById("cornerPanel"), statusEl=document.getElementById("cornerStatus");
 const grade=document.getElementById("grade"), result=document.getElementById("result");
 const undo=document.getElementById("undoCorner"), reset=document.getElementById("resetCorners");
-let displayScale=1, naturalW=0, naturalH=0;
+const uploadError=document.getElementById("uploadError");
+let naturalW=0,naturalH=0,scale=1;
 
 document.querySelectorAll(".model").forEach(b=>b.addEventListener("click",()=>{
- selectedModel=b.dataset.model; document.querySelectorAll(".model").forEach(x=>x.classList.toggle("active",x===b)); result.innerHTML="";
+ selectedModel=b.dataset.model;document.querySelectorAll(".model").forEach(x=>x.classList.toggle("active",x===b));result.innerHTML="";
 }));
-function promptText(){
- const names=["arriba izquierda","arriba derecha","abajo derecha","abajo izquierda"];
- if(corners.length<4) statusEl.textContent=`Esquina ${corners.length+1} de 4: ${names[corners.length]}`;
- else statusEl.textContent="¡Cuatro esquinas marcadas! Ya puedes procesar el examen.";
- undo.disabled=corners.length===0; grade.disabled=!(imageEl && corners.length===4);
+function updateState(){
+ const labels=["arriba izquierda","arriba derecha","abajo derecha","abajo izquierda"];
+ statusEl.textContent=corners.length<4
+  ? `Marca el punto ${corners.length+1} de 4: esquina ${labels[corners.length]}.`
+  : "¡Perfecto! Ya están marcadas las cuatro esquinas. Pulsa «Enderezar y procesar examen».";
+ undo.disabled=corners.length===0;
+ grade.disabled=!(imageEl&&corners.length===4);
 }
-function drawCanvas(){
- const maxW=Math.min(panel.clientWidth-32,760), scale=Math.min(1,maxW/naturalW);
- displayScale=scale;
- canvas.width=Math.round(naturalW*scale); canvas.height=Math.round(naturalH*scale);
- canvas.style.width=canvas.width+"px"; canvas.style.height=canvas.height+"px";
- ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(imageEl,0,0,canvas.width,canvas.height);
+function redraw(){
+ if(!imageEl)return;
+ const available=Math.max(240,Math.min(panel.clientWidth-24,720));
+ scale=Math.min(1,available/naturalW);
+ canvas.width=Math.round(naturalW*scale);canvas.height=Math.round(naturalH*scale);
+ canvas.style.width=canvas.width+"px";canvas.style.height=canvas.height+"px";
+ ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(imageEl,0,0,canvas.width,canvas.height);
+ if(corners.length>1){
+  ctx.beginPath();corners.forEach((p,i)=>{const x=p.x*scale,y=p.y*scale;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+  ctx.strokeStyle="#f04432";ctx.lineWidth=3;ctx.stroke();
+ }
  corners.forEach((p,i)=>{
   const x=p.x*scale,y=p.y*scale;
-  ctx.beginPath();ctx.arc(x,y,Math.max(7,canvas.width/65),0,Math.PI*2);
-  ctx.fillStyle="#e34b35";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#fff";ctx.stroke();
-  ctx.fillStyle="#fff";ctx.font="bold 14px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),x,y);
+  ctx.beginPath();ctx.arc(x,y,Math.max(12,canvas.width/48),0,Math.PI*2);
+  ctx.fillStyle="#e74432";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#fff";ctx.stroke();
+  ctx.fillStyle="#fff";ctx.font="bold 16px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),x,y);
  });
- if(corners.length===4){
-  ctx.beginPath();corners.forEach((p,i)=>{const x=p.x*scale,y=p.y*scale;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();
-  ctx.strokeStyle="#e34b35";ctx.lineWidth=2;ctx.stroke();
- }
 }
 photo.addEventListener("change",()=>{
- const file=photo.files&&photo.files[0]; imageEl=null;corners=[];grade.disabled=true;result.innerHTML="";
+ const file=photo.files&&photo.files[0];imageEl=null;corners=[];grade.disabled=true;result.innerHTML="";uploadError.hidden=true;
  if(!file)return;
- if(!/^image\/(jpeg|png|webp)$/.test(file.type)){result.innerHTML='<div class="hintbox">Formato no válido. Usa JPG, PNG o WEBP.</div>';return;}
- const url=URL.createObjectURL(file), img=new Image();
- img.onload=()=>{imageEl=img;naturalW=img.naturalWidth;naturalH=img.naturalHeight;panel.hidden=false;drawCanvas();promptText();};
- img.onerror=()=>{result.innerHTML='<div class="hintbox">No se ha podido abrir la imagen.</div>';};
- img.src=url;
+ if(!file.type.startsWith("image/")){uploadError.textContent="El archivo no parece ser una imagen. Elige un JPG, PNG o WEBP.";uploadError.hidden=false;return;}
+ const reader=new FileReader();
+ reader.onerror=()=>{uploadError.textContent="No se ha podido leer el archivo. Prueba a guardar la foto como JPG.";uploadError.hidden=false;};
+ reader.onload=()=>{
+  const img=new Image();
+  img.onload=()=>{
+   imageEl=img;naturalW=img.naturalWidth;naturalH=img.naturalHeight;
+   panel.hidden=false;redraw();updateState();
+   panel.scrollIntoView({behavior:"smooth",block:"start"});
+  };
+  img.onerror=()=>{uploadError.textContent="El móvil no ha podido abrir esta imagen. Prueba a subirla como JPG o PNG.";uploadError.hidden=false;};
+  img.src=reader.result;
+ };
+ reader.readAsDataURL(file);
 });
-canvas.addEventListener("click",ev=>{
+canvas.addEventListener("pointerdown",ev=>{
  if(!imageEl||corners.length>=4)return;
+ ev.preventDefault();
  const rect=canvas.getBoundingClientRect();
  const x=(ev.clientX-rect.left)*(naturalW/rect.width);
  const y=(ev.clientY-rect.top)*(naturalH/rect.height);
- corners.push({x,y});drawCanvas();promptText();
+ corners.push({x,y});redraw();updateState();
 });
-undo.addEventListener("click",()=>{corners.pop();drawCanvas();promptText();});
-reset.addEventListener("click",()=>{corners=[];drawCanvas();promptText();});
+undo.addEventListener("click",()=>{corners.pop();redraw();updateState();});
+reset.addEventListener("click",()=>{corners=[];redraw();updateState();});
+window.addEventListener("resize",()=>{if(imageEl)redraw();});
 
 function waitCV(){return new Promise((resolve,reject)=>{
  const started=Date.now();

@@ -3,3 +3,11 @@
 #cornerCanvas{max-width:100%;height:auto;touch-action:pan-y;cursor:crosshair;border-radius:6px}
 .cornerStatus{font-weight:750;color:#23483d;margin:10px 0}
 .cornerActions{display:flex;gap:8px;flex-wrap:wrap}
+
+#cornerPanel{display:block;margin-top:18px;padding:14px;background:#f7faf8;border:1px solid #dbe7e0;border-radius:14px}
+#cornerPanel[hidden]{display:none}
+.canvasWrap{width:100%;overflow:auto;background:#e8eeea;border:1px solid #d5e0d9;border-radius:12px;padding:8px;text-align:center;margin:12px 0}
+#cornerCanvas{display:block;max-width:100%;height:auto;margin:0 auto;touch-action:none;cursor:crosshair;border-radius:6px}
+.cornerStatus{font-weight:750;color:#23483d;margin:8px 0}
+.cornerActions{display:flex;gap:8px;flex-wrap:wrap}
+#uploadError[hidden]{display:none}

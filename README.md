@@ -14,3 +14,7 @@ IMPORTANTE: esta es una implementación de calibración manual. La localización
 
 ## Corrección de carga de OpenCV
 OpenCV.js se carga ahora de forma diferida y espera tanto si la biblioteca se presenta como Promise como si el runtime WebAssembly tarda en inicializarse. El botón muestra el estado «Procesando…» y presenta mensajes visibles si faltan las cuatro esquinas o si falla la descarga de la biblioteca.
+
+
+## Interfaz móvil revisada
+Al elegir una imagen, el panel de selección de esquinas se muestra y la página se desplaza hasta él. La imagen se dibuja en un canvas táctil; se marcan las esquinas con toques/pointer events y aparecen números 1-4. El botón de procesamiento solo se activa cuando hay cuatro puntos.

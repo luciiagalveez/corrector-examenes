@@ -1,31 +1,28 @@
 <!doctype html>
 <html lang="es">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#183b35"><title>Corrector de exámenes</title><link rel="stylesheet" href="styles.css">
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#183b35"><title>Corrector de exámenes</title><link rel="stylesheet" href="styles.css"></head>
 <body><main class="app">
-<header><div class="eyebrow">CORRECCIÓN DE EXÁMENES</div><h1>Corrector de exámenes</h1><p>Selecciona el modelo, carga la fotografía y marca las cuatro esquinas de la hoja.</p></header>
+<header><div class="eyebrow">CORRECCIÓN DE EXÁMENES</div><h1>Corrector de exámenes</h1><p>Sube una foto y marca sus cuatro esquinas con el dedo.</p></header>
 <section class="panel">
 <label>1. Modelo de examen</label>
 <div class="models"><button type="button" class="model active" data-model="0">0</button><button type="button" class="model" data-model="A">A</button><button type="button" class="model" data-model="B">B</button><button type="button" class="model" data-model="E">E</button></div>
-<label for="photo">2. Fotografía del examen</label>
-<input id="photo" type="file" accept="image/png,image/jpeg,image/webp">
+<label for="photo">2. Sube la fotografía</label>
+<input id="photo" type="file" accept="image/*">
+<p class="hint">Después de elegir la foto, aparecerá debajo. Toca sobre ella las esquinas de la hoja, siguiendo los números 1, 2, 3 y 4.</p>
+<div id="uploadError" class="hintbox" hidden></div>
 <div id="cornerPanel" hidden>
-  <p class="hint"><strong>Marca las cuatro esquinas de la hoja en este orden:</strong> 1) arriba izquierda, 2) arriba derecha, 3) abajo derecha, 4) abajo izquierda. Toca cerca de las esquinas del papel, no del fondo.</p>
-  <div class="canvasWrap"><canvas id="cornerCanvas"></canvas></div>
-  <div class="cornerStatus" id="cornerStatus">Esquina 1 de 4: arriba a la izquierda</div>
-  <div class="cornerActions"><button id="undoCorner" class="secondary" type="button" disabled>Deshacer punto</button><button id="resetCorners" class="secondary" type="button">Empezar de nuevo</button></div>
+ <div class="cornerStatus" id="cornerStatus">Primero marca la esquina 1: arriba a la izquierda.</div>
+ <div class="canvasWrap"><canvas id="cornerCanvas"></canvas></div>
+ <div class="cornerActions"><button id="undoCorner" class="secondary" type="button" disabled>Deshacer último punto</button><button id="resetCorners" class="secondary" type="button">Borrar los puntos</button></div>
+ <p class="hint">Orden: 1 arriba izquierda · 2 arriba derecha · 3 abajo derecha · 4 abajo izquierda. Marca el borde del papel, no el borde de la mesa.</p>
 </div>
-<div id="previewWrap" hidden><img id="preview" alt="Vista previa"></div>
 </section>
 <section class="panel">
 <div class="section-head"><div><div class="step">3. Resultado</div><h2>Corrección automática</h2></div><span class="tag">20 preguntas</span></div>
 <button id="grade" class="primary" type="button" disabled>Enderezar y procesar examen</button>
 <div id="result" aria-live="polite"></div>
-</section>
-<footer>Opciones A, B y E. Si una respuesta no se lee con seguridad, no se calcula la nota.</footer>
+</section><footer>Opciones A, B y E. Si alguna respuesta es dudosa, no se calcula la nota.</footer>
 </main>
-<script src="respuestas.js"></script><script src="coordenadas.js"></script>
-<script src="app.js"></script>
+<script src="respuestas.js"></script><script src="coordenadas.js"></script><script src="app.js"></script>
 </body></html>
