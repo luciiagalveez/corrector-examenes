@@ -65,30 +65,57 @@ undo.addEventListener("click",()=>{corners.pop();redraw();updateState();});
 reset.addEventListener("click",()=>{corners=[];redraw();updateState();});
 window.addEventListener("resize",()=>{if(imageEl)redraw();});
 
-function waitCV(){return new Promise((resolve,reject)=>{
- const started=Date.now();
- const check=()=>{
-  // OpenCV.js may expose cv as a Promise while its WebAssembly runtime starts.
-  if(window.cv && typeof window.cv.then==="function"){
-   const pending=window.cv;
-   pending.then(realCv=>{window.cv=realCv;check();}).catch(()=>reject(new Error("No se pudo iniciar OpenCV. Recarga la página y comprueba la conexión.")));
-   return;
+let cvLoadPromise=null;
+function waitCV(){
+ if(cvLoadPromise) return cvLoadPromise;
+ cvLoadPromise=new Promise((resolve,reject)=>{
+  let settled=false, script=null, timer=null;
+  const fail=(message)=>{
+   if(settled)return; settled=true;
+   if(timer)clearInterval(timer);
+   reject(new Error(message));
+  };
+  const ready=(lib)=>{
+   if(settled)return;
+   if(lib && lib.Mat && lib.getPerspectiveTransform){
+    window.cv=lib;settled=true;if(timer)clearInterval(timer);resolve(lib);
+   }
+  };
+  const started=Date.now();
+  const poll=()=>{
+   let lib=window.cv;
+   if(lib && typeof lib.then==="function"){
+    // Newer OpenCV builds expose cv as a Promise. Attach only once.
+    if(!window.__cvPromiseObserved){
+     window.__cvPromiseObserved=true;
+     Promise.resolve(lib).then(realCv=>{window.cv=realCv;ready(realCv);}).catch(()=>fail("OpenCV no ha podido inicializarse. Comprueba la conexión y vuelve a cargar la página."));
+    }
+   } else if(lib) {
+    ready(lib);
+   }
+   if(!settled && Date.now()-started>45000){
+    fail("El motor de lectura ha tardado demasiado en arrancar. Puede que el móvil o la conexión estén bloqueando OpenCV. Recarga la página y vuelve a intentarlo.");
+   }
+  };
+  // Define the Emscripten callback before loading the library.
+  window.Module=window.Module||{};
+  const previous=window.Module.onRuntimeInitialized;
+  window.Module.onRuntimeInitialized=function(){
+   if(typeof previous==="function")previous();
+   poll();
+  };
+  script=document.getElementById("opencv-loader");
+  if(!script){
+   script=document.createElement("script");script.id="opencv-loader";
+   script.src="https://docs.opencv.org/4.x/opencv.js";script.async=true;
+   script.onerror=()=>fail("No se pudo descargar OpenCV.js. Comprueba que el móvil tiene Internet y que no bloquea la descarga.");
+   document.head.appendChild(script);
   }
-  if(window.cv && window.cv.Mat && window.cv.getPerspectiveTransform){resolve();return;}
-  if(Date.now()-started>35000){reject(new Error("El módulo de lectura no ha terminado de cargar. Comprueba Internet, recarga la página y vuelve a probar."));return;}
-  setTimeout(check,200);
- };
- if(window.cv){check();return;}
- const old=document.getElementById("opencv-loader");
- if(old){old.addEventListener("load",check,{once:true});old.addEventListener("error",()=>reject(new Error("No se pudo descargar OpenCV.js. Comprueba la conexión a Internet.")),{once:true});return;}
- const script=document.createElement("script");
- script.id="opencv-loader";
- script.src="https://docs.opencv.org/4.x/opencv.js";
- script.async=true;
- script.onload=check;
- script.onerror=()=>reject(new Error("No se pudo descargar OpenCV.js. Comprueba la conexión a Internet."));
- document.head.appendChild(script);
- });}
+  timer=setInterval(poll,250);
+  poll();
+ });
+ return cvLoadPromise;
+}
 function warpUsingCorners(){
  const src=cv.imread(imageEl);
  const srcPts=cv.matFromArray(4,1,cv.CV_32FC2,corners.flatMap(p=>[p.x,p.y]));
@@ -126,13 +153,20 @@ grade.addEventListener("click",async()=>{
  grade.disabled=true;grade.textContent="Procesando…";result.innerHTML='<div class="hintbox">Enderezando la hoja y leyendo las respuestas…</div>';
  let warped=null;
  try{
-  await waitCV();warped=warpUsingCorners();const read=readAnswers(warped);
+  await waitCV();
+  result.innerHTML='<div class="hintbox">Motor cargado. Enderezando la fotografía…</div>';
+  warped=warpUsingCorners();
+  result.innerHTML='<div class="hintbox">Hoja enderezada. Analizando las 20 respuestas…</div>';
+  const read=readAnswers(warped);
   if(read.unclear.length){result.innerHTML=`<div class="hintbox"><strong>Examen no corregido, mala lectura de:</strong> ${read.unclear.join(", ")}.${read.blank.length?`<br>En blanco: ${read.blank.join(", ")}.`:""}<br>No se calcula la nota.</div>`;return;}
   const key=window.CLAVE_RESPUESTAS&&window.CLAVE_RESPUESTAS[selectedModel];
   if(!Array.isArray(key)||key.length!==20)throw new Error("No se encuentra la clave de este modelo.");
   let ok=0,bad=0;const wrong=[];
   read.answers.forEach((a,i)=>{if(a===null)return;if(a===key[i])ok++;else{bad++;wrong.push(i+1);}});
   result.innerHTML=`<div class="successbox"><strong>Examen corregido · Modelo ${selectedModel}</strong><div class="stats"><div class="stat"><b>${ok}</b>Correctas</div><div class="stat"><b>${bad}</b>Incorrectas</div><div class="stat"><b>${read.blank.length}</b>En blanco</div></div>${wrong.length?`<div class="detail">Incorrectas: ${wrong.join(", ")}</div>`:""}${read.blank.length?`<div class="detail">En blanco: ${read.blank.join(", ")}</div>`:""}</div>`;
- }catch(e){result.innerHTML=`<div class="hintbox">${e.message||"Error al procesar la imagen."}</div>`;}
+  }catch(e){
+  cvLoadPromise=null;window.__cvPromiseObserved=false;
+  result.innerHTML=`<div class="hintbox"><strong>No se ha podido procesar el examen.</strong><br>${e.message||"Error al procesar la imagen."}</div>`;
+ }
  finally{if(warped)warped.delete();grade.disabled=!(imageEl&&corners.length===4);grade.textContent="Enderezar y procesar examen";}
 });

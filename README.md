@@ -18,3 +18,7 @@ OpenCV.js se carga ahora de forma diferida y espera tanto si la biblioteca se pr
 
 ## Interfaz móvil revisada
 Al elegir una imagen, el panel de selección de esquinas se muestra y la página se desplaza hasta él. La imagen se dibuja en un canvas táctil; se marcan las esquinas con toques/pointer events y aparecen números 1-4. El botón de procesamiento solo se activa cuando hay cuatro puntos.
+
+
+## Corrección de bloqueo al procesar
+El arranque de OpenCV se gestiona ahora con una única promesa, un límite de 45 segundos y detección de su inicialización WebAssembly. Se evitan listeners Promise repetidos y se muestran fases separadas: carga del motor, enderezado y lectura. Si no arranca, se muestra un error en lugar de dejar el botón indefinidamente en «Procesando».
