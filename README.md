@@ -22,3 +22,7 @@ Al elegir una imagen, el panel de selección de esquinas se muestra y la página
 
 ## Corrección de bloqueo al procesar
 El arranque de OpenCV se gestiona ahora con una única promesa, un límite de 45 segundos y detección de su inicialización WebAssembly. Se evitan listeners Promise repetidos y se muestran fases separadas: carga del motor, enderezado y lectura. Si no arranca, se muestra un error en lugar de dejar el botón indefinidamente en «Procesando».
+
+
+## Barra de progreso y rendimiento
+La interfaz muestra una fase de carga animada mientras OpenCV inicia, luego fases de enderezado y lectura con avance por pregunta. Las fotografías grandes se reducen a un máximo de 1800 px antes de procesarse para disminuir consumo de memoria en móviles.

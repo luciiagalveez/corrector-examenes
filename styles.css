@@ -11,3 +11,12 @@
 .cornerStatus{font-weight:750;color:#23483d;margin:8px 0}
 .cornerActions{display:flex;gap:8px;flex-wrap:wrap}
 #uploadError[hidden]{display:none}
+
+.progressBox{padding:18px 16px;background:#f8fbf9;border:1px solid #dce8e1;border-radius:14px;color:#23483d}
+.progressTop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;font-size:15px}
+.progressTop span{font-variant-numeric:tabular-nums;font-weight:800;white-space:nowrap}
+.progressTrack{height:13px;border-radius:99px;background:#e0e9e4;overflow:hidden;position:relative}
+.progressFill{height:100%;border-radius:99px;background:#1b5144;transition:width .25s ease}
+.progressTrack.isIndeterminate .progressFill{background:linear-gradient(90deg,#1b5144 0%,#6ca99a 50%,#1b5144 100%);background-size:200% 100%;animation:progressShimmer 1.4s linear infinite}
+.progressNote{font-size:13px;color:#6b7c74;margin-top:10px}
+@keyframes progressShimmer{from{background-position:100% 0}to{background-position:-100% 0}}

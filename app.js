@@ -6,6 +6,31 @@ const undo=document.getElementById("undoCorner"), reset=document.getElementById(
 const uploadError=document.getElementById("uploadError");
 let naturalW=0,naturalH=0,scale=1;
 
+let progressTimer=null;
+function showProgress(percent,label,indeterminate=false){
+ const safe=Math.max(0,Math.min(100,Math.round(percent)));
+ result.innerHTML=`<div class="progressBox">
+   <div class="progressTop"><strong>${label}</strong><span id="progressPercent">${safe}%</span></div>
+   <div class="progressTrack ${indeterminate?"isIndeterminate":""}"><div class="progressFill" style="width:${safe}%"></div></div>
+   <div class="progressNote">No cierres esta página mientras se procesa el examen.</div>
+  </div>`;
+}
+function stopProgress(){if(progressTimer){clearInterval(progressTimer);progressTimer=null;}}
+function startLoadingProgress(){
+ let p=4;
+ showProgress(p,"Preparando el lector de imágenes…",true);
+ progressTimer=setInterval(()=>{
+  // Indeterminate phase: show slow progress only up to 24% until OpenCV confirms ready.
+  p=Math.min(24,p+1);
+  const fill=result.querySelector(".progressFill"), pct=result.querySelector("#progressPercent");
+  if(fill)fill.style.width=p+"%";
+  if(pct)pct.textContent=p+"%";
+ },900);
+}
+function setStage(p,label){
+ stopProgress();showProgress(p,label,false);
+}
+
 document.querySelectorAll(".model").forEach(b=>b.addEventListener("click",()=>{
  selectedModel=b.dataset.model;document.querySelectorAll(".model").forEach(x=>x.classList.toggle("active",x===b));result.innerHTML="";
 }));
@@ -117,8 +142,14 @@ function waitCV(){
  return cvLoadPromise;
 }
 function warpUsingCorners(){
- const src=cv.imread(imageEl);
- const srcPts=cv.matFromArray(4,1,cv.CV_32FC2,corners.flatMap(p=>[p.x,p.y]));
+ // Reducir fotos enormes del móvil antes de pasarlas a OpenCV para ahorrar memoria y tiempo.
+ const maxSide=1800, factor=Math.min(1,maxSide/Math.max(naturalW,naturalH));
+ const small=document.createElement("canvas");
+ small.width=Math.round(naturalW*factor);small.height=Math.round(naturalH*factor);
+ small.getContext("2d",{willReadFrequently:true}).drawImage(imageEl,0,0,small.width,small.height);
+ const src=cv.imread(small);
+ const scaledCorners=corners.map(p=>({x:p.x*factor,y:p.y*factor}));
+ const srcPts=cv.matFromArray(4,1,cv.CV_32FC2,scaledCorners.flatMap(p=>[p.x,p.y]));
  const dstPts=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,510,0,510,756,0,756]);
  const M=cv.getPerspectiveTransform(srcPts,dstPts), warped=new cv.Mat();
  cv.warpPerspective(src,warped,M,new cv.Size(511,757),cv.INTER_CUBIC,cv.BORDER_REPLICATE);
@@ -135,7 +166,7 @@ function scoreRing(gray,cx,cy){
  }
  return score;
 }
-function readAnswers(warped){
+async function readAnswers(warped){
  const gray=new cv.Mat();cv.cvtColor(warped,gray,cv.COLOR_RGBA2GRAY);
  const answers=[],blank=[],unclear=[];
  for(let q=0;q<20;q++){
@@ -144,29 +175,42 @@ function readAnswers(warped){
   if(order[0].s<7){blank.push(q+1);answers.push(null);}
   else if(order[0].s-order[1].s<4){unclear.push(q+1);answers.push(null);}
   else answers.push(["A","B","E"][order[0].i]);
+  showProgress(55+Math.round((q+1)/20*40),`Leyendo respuestas: ${q+1} de 20…`);
+  // Yield so the progress bar can repaint on mobile Safari.
+  await new Promise(resolve=>setTimeout(resolve,0));
  }
  gray.delete();return {answers,blank,unclear};
 }
 grade.addEventListener("click",async()=>{
  if(!imageEl){result.innerHTML='<div class="hintbox">Primero selecciona una fotografía.</div>';return;}
  if(corners.length!==4){result.innerHTML='<div class="hintbox">Marca las cuatro esquinas de la hoja antes de procesar.</div>';return;}
- grade.disabled=true;grade.textContent="Procesando…";result.innerHTML='<div class="hintbox">Enderezando la hoja y leyendo las respuestas…</div>';
+ grade.disabled=true;grade.textContent="Procesando…";
  let warped=null;
  try{
+  startLoadingProgress();
   await waitCV();
-  result.innerHTML='<div class="hintbox">Motor cargado. Enderezando la fotografía…</div>';
+  setStage(35,"Lector preparado. Enderezando la fotografía…");
+  // Let the browser paint the stage before the CPU-heavy transform.
+  await new Promise(resolve=>setTimeout(resolve,30));
   warped=warpUsingCorners();
-  result.innerHTML='<div class="hintbox">Hoja enderezada. Analizando las 20 respuestas…</div>';
-  const read=readAnswers(warped);
-  if(read.unclear.length){result.innerHTML=`<div class="hintbox"><strong>Examen no corregido, mala lectura de:</strong> ${read.unclear.join(", ")}.${read.blank.length?`<br>En blanco: ${read.blank.join(", ")}.`:""}<br>No se calcula la nota.</div>`;return;}
+  setStage(55,"Hoja enderezada. Comprobando las respuestas…");
+  await new Promise(resolve=>setTimeout(resolve,30));
+  const read=await readAnswers(warped);
+  stopProgress();
+  if(read.unclear.length){
+   result.innerHTML=`<div class="hintbox"><strong>Examen no corregido, mala lectura de:</strong> ${read.unclear.join(", ")}.${read.blank.length?`<br>En blanco: ${read.blank.join(", ")}.`:""}<br>No se calcula la nota.</div>`;
+   return;
+  }
   const key=window.CLAVE_RESPUESTAS&&window.CLAVE_RESPUESTAS[selectedModel];
   if(!Array.isArray(key)||key.length!==20)throw new Error("No se encuentra la clave de este modelo.");
   let ok=0,bad=0;const wrong=[];
   read.answers.forEach((a,i)=>{if(a===null)return;if(a===key[i])ok++;else{bad++;wrong.push(i+1);}});
   result.innerHTML=`<div class="successbox"><strong>Examen corregido · Modelo ${selectedModel}</strong><div class="stats"><div class="stat"><b>${ok}</b>Correctas</div><div class="stat"><b>${bad}</b>Incorrectas</div><div class="stat"><b>${read.blank.length}</b>En blanco</div></div>${wrong.length?`<div class="detail">Incorrectas: ${wrong.join(", ")}</div>`:""}${read.blank.length?`<div class="detail">En blanco: ${read.blank.join(", ")}</div>`:""}</div>`;
-  }catch(e){
-  cvLoadPromise=null;window.__cvPromiseObserved=false;
+ }catch(e){
+  stopProgress();cvLoadPromise=null;window.__cvPromiseObserved=false;
   result.innerHTML=`<div class="hintbox"><strong>No se ha podido procesar el examen.</strong><br>${e.message||"Error al procesar la imagen."}</div>`;
+ }finally{
+  stopProgress();if(warped)warped.delete();
+  grade.disabled=!(imageEl&&corners.length===4);grade.textContent="Enderezar y procesar examen";
  }
- finally{if(warped)warped.delete();grade.disabled=!(imageEl&&corners.length===4);grade.textContent="Enderezar y procesar examen";}
 });
