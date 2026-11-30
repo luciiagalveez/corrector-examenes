@@ -1,19 +1,12 @@
-# Corrector de exámenes — versión experimental con perspectiva
+# Corrector de exámenes — selección manual de esquinas
 
-Archivos para GitHub Pages:
-- index.html
-- styles.css
-- app.js
-- respuestas.js
-- coordenadas.js
-- README.md
+Sube estos seis archivos a la raíz del repositorio GitHub Pages: index.html, styles.css, app.js, respuestas.js, coordenadas.js y README.md.
 
-Esta versión:
-- Permite seleccionar cámara o galería.
-- Carga OpenCV.js desde docs.opencv.org.
-- Intenta localizar la hoja y corregir perspectiva a la geometría de la plantilla PDF.
-- Busca trazos oscuros alrededor de A/B/E, sin exigir un color específico.
-- Compara con las claves 0/A/B/E.
+Uso:
+1. Selecciona modelo y fotografía.
+2. Toca las cuatro esquinas del papel en orden: superior izquierda, superior derecha, inferior derecha, inferior izquierda.
+3. Pulsa «Enderezar y procesar examen».
 
-IMPORTANTE:
-Es una versión experimental. Se ha implementado el flujo de perspectiva y detección por tinta, pero no se debe considerar validada para calificar alumnos hasta probar cada una de las fotografías reales y ajustar umbrales/posiciones. Si no encuentra la hoja o una marca es ambigua, debe detener la corrección. Requiere conexión a Internet para cargar OpenCV.js.
+La aplicación transforma la hoja a la plantilla y compara con la clave seleccionada. No depende de detectar automáticamente los bordes. El procesamiento usa OpenCV.js desde CDN y requiere Internet.
+
+IMPORTANTE: esta es una implementación de calibración manual. La localización de las esquinas queda en manos del usuario; la lectura de círculos/bolígrafo debe validarse con fotografías reales antes de utilizarla para calificar. Si alguna respuesta se detecta como ambigua, no se calcula nota.
