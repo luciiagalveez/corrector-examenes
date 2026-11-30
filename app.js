@@ -90,112 +90,107 @@ undo.addEventListener("click",()=>{corners.pop();redraw();updateState();});
 reset.addEventListener("click",()=>{corners=[];redraw();updateState();});
 window.addEventListener("resize",()=>{if(imageEl)redraw();});
 
-let cvLoadPromise=null;
-function waitCV(){
- if(cvLoadPromise) return cvLoadPromise;
- cvLoadPromise=new Promise((resolve,reject)=>{
-  let settled=false, script=null, timer=null;
-  const fail=(message)=>{
-   if(settled)return; settled=true;
-   if(timer)clearInterval(timer);
-   reject(new Error(message));
-  };
-  const ready=(lib)=>{
-   if(settled)return;
-   if(lib && lib.Mat && lib.getPerspectiveTransform){
-    window.cv=lib;settled=true;if(timer)clearInterval(timer);resolve(lib);
-   }
-  };
-  const started=Date.now();
-  const poll=()=>{
-   let lib=window.cv;
-   if(lib && typeof lib.then==="function"){
-    // Newer OpenCV builds expose cv as a Promise. Attach only once.
-    if(!window.__cvPromiseObserved){
-     window.__cvPromiseObserved=true;
-     Promise.resolve(lib).then(realCv=>{window.cv=realCv;ready(realCv);}).catch(()=>fail("OpenCV no ha podido inicializarse. Comprueba la conexión y vuelve a cargar la página."));
-    }
-   } else if(lib) {
-    ready(lib);
-   }
-   if(!settled && Date.now()-started>45000){
-    fail("El motor de lectura ha tardado demasiado en arrancar. Puede que el móvil o la conexión estén bloqueando OpenCV. Recarga la página y vuelve a intentarlo.");
-   }
-  };
-  // Define the Emscripten callback before loading the library.
-  window.Module=window.Module||{};
-  const previous=window.Module.onRuntimeInitialized;
-  window.Module.onRuntimeInitialized=function(){
-   if(typeof previous==="function")previous();
-   poll();
-  };
-  script=document.getElementById("opencv-loader");
-  if(!script){
-   script=document.createElement("script");script.id="opencv-loader";
-   script.src="https://docs.opencv.org/4.x/opencv.js";script.async=true;
-   script.onerror=()=>fail("No se pudo descargar OpenCV.js. Comprueba que el móvil tiene Internet y que no bloquea la descarga.");
-   document.head.appendChild(script);
+// Procesamiento nativo del navegador: no descarga OpenCV ni depende de WebAssembly.
+function solveLinearSystem(A,b){
+ const n=b.length;
+ for(let i=0;i<n;i++){
+  let max=i;
+  for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[max][i]))max=r;
+  [A[i],A[max]]=[A[max],A[i]];[b[i],b[max]]=[b[max],b[i]];
+  const pivot=A[i][i];
+  if(Math.abs(pivot)<1e-10)throw new Error("No se pueden usar esas cuatro esquinas. Vuelve a marcarlas más cerca de las esquinas del papel.");
+  for(let c=i;c<n;c++)A[i][c]/=pivot;b[i]/=pivot;
+  for(let r=0;r<n;r++)if(r!==i){
+   const f=A[r][i];
+   for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];
+   b[r]-=f*b[i];
   }
-  timer=setInterval(poll,250);
-  poll();
- });
- return cvLoadPromise;
+ }
+ return b;
 }
-function warpUsingCorners(){
- // Reducir fotos enormes del móvil antes de pasarlas a OpenCV para ahorrar memoria y tiempo.
- const maxSide=1800, factor=Math.min(1,maxSide/Math.max(naturalW,naturalH));
- const small=document.createElement("canvas");
- small.width=Math.round(naturalW*factor);small.height=Math.round(naturalH*factor);
- small.getContext("2d",{willReadFrequently:true}).drawImage(imageEl,0,0,small.width,small.height);
- const src=cv.imread(small);
- const scaledCorners=corners.map(p=>({x:p.x*factor,y:p.y*factor}));
- const srcPts=cv.matFromArray(4,1,cv.CV_32FC2,scaledCorners.flatMap(p=>[p.x,p.y]));
- const dstPts=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,510,0,510,756,0,756]);
- const M=cv.getPerspectiveTransform(srcPts,dstPts), warped=new cv.Mat();
- cv.warpPerspective(src,warped,M,new cv.Size(511,757),cv.INTER_CUBIC,cv.BORDER_REPLICATE);
- src.delete();srcPts.delete();dstPts.delete();M.delete();return warped;
+function makeHomography(srcPts,dstPts){
+ const A=[],b=[];
+ for(let i=0;i<4;i++){
+  const {x,y}=srcPts[i],{x:u,y:v}=dstPts[i];
+  A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);
+  A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v);
+ }
+ const h=solveLinearSystem(A,b);
+ return [...h,1];
 }
-function scoreRing(gray,cx,cy){
+function warpWithBrowserCanvas(){
+ const outW=511,outH=757;
+ const source=document.createElement("canvas");
+ source.width=naturalW;source.height=naturalH;
+ const sctx=source.getContext("2d",{willReadFrequently:true});
+ sctx.drawImage(imageEl,0,0,naturalW,naturalH);
+ const sourceData=sctx.getImageData(0,0,naturalW,naturalH).data;
+ const dstPts=[{x:0,y:0},{x:outW-1,y:0},{x:outW-1,y:outH-1},{x:0,y:outH-1}];
+ const H=makeHomography(corners,dstPts);
+ const out=document.createElement("canvas");out.width=outW;out.height=outH;
+ const octx=out.getContext("2d",{willReadFrequently:true});
+ const outImage=octx.createImageData(outW,outH),d=outImage.data;
+ for(let y=0;y<outH;y++){
+  for(let x=0;x<outW;x++){
+   const den=H[6]*x+H[7]*y+1;
+   const sx=(H[0]*x+H[1]*y+H[2])/den;
+   const sy=(H[3]*x+H[4]*y+H[5])/den;
+   const di=(y*outW+x)*4;
+   if(sx>=0&&sy>=0&&sx<naturalW&&sy<naturalH){
+    const si=(Math.round(sy)*naturalW+Math.round(sx))*4;
+    d[di]=sourceData[si];d[di+1]=sourceData[si+1];d[di+2]=sourceData[si+2];d[di+3]=255;
+   }else{d[di]=255;d[di+1]=255;d[di+2]=255;d[di+3]=255;}
+  }
+  if(y%80===0){
+   showProgress(30+Math.round(y/outH*24),"Corrigiendo la perspectiva…");
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+ }
+ octx.putImageData(outImage,0,0);
+ return octx.getImageData(0,0,outW,outH);
+}
+function ringScore(imageData,cx,cy){
+ const {data,width,height}=imageData;
  let score=0;
- for(let y=Math.max(0,Math.floor(cy-8));y<=Math.min(756,Math.ceil(cy+8));y++){
-  for(let x=Math.max(0,Math.floor(cx-8));x<=Math.min(510,Math.ceil(cx+8));x++){
+ for(let y=Math.max(0,Math.floor(cy-8));y<=Math.min(height-1,Math.ceil(cy+8));y++){
+  for(let x=Math.max(0,Math.floor(cx-8));x<=Math.min(width-1,Math.ceil(cx+8));x++){
    const dx=x-cx,dy=y-cy,r=Math.sqrt(dx*dx+dy*dy);
    if(r<4.2||r>8.2)continue;
-   if(gray.ucharAt(y,x)<170)score++;
+   const i=(y*width+x)*4;
+   // Luminance: ink detection independent of blue/black/red hue.
+   const lum=.299*data[i]+.587*data[i+1]+.114*data[i+2];
+   if(lum<170)score++;
   }
  }
  return score;
 }
-async function readAnswers(warped){
- const gray=new cv.Mat();cv.cvtColor(warped,gray,cv.COLOR_RGBA2GRAY);
+async function readAnswers(imageData){
  const answers=[],blank=[],unclear=[];
  for(let q=0;q<20;q++){
-  const scores=window.COORDENADAS_MODELO[q].map(([x,y])=>scoreRing(gray,x,y));
+  const scores=window.COORDENADAS_MODELO[q].map(([x,y])=>ringScore(imageData,x,y));
   const order=scores.map((s,i)=>({s,i})).sort((a,b)=>b.s-a.s);
   if(order[0].s<7){blank.push(q+1);answers.push(null);}
   else if(order[0].s-order[1].s<4){unclear.push(q+1);answers.push(null);}
   else answers.push(["A","B","E"][order[0].i]);
   showProgress(55+Math.round((q+1)/20*40),`Leyendo respuestas: ${q+1} de 20…`);
-  // Yield so the progress bar can repaint on mobile Safari.
   await new Promise(resolve=>setTimeout(resolve,0));
  }
- gray.delete();return {answers,blank,unclear};
+ return {answers,blank,unclear};
 }
 grade.addEventListener("click",async()=>{
  if(!imageEl){result.innerHTML='<div class="hintbox">Primero selecciona una fotografía.</div>';return;}
  if(corners.length!==4){result.innerHTML='<div class="hintbox">Marca las cuatro esquinas de la hoja antes de procesar.</div>';return;}
  grade.disabled=true;grade.textContent="Procesando…";
- let warped=null;
+ let warpedData=null;
  try{
   startLoadingProgress();
-  await waitCV();
-  setStage(35,"Lector preparado. Enderezando la fotografía…");
-  // Let the browser paint the stage before the CPU-heavy transform.
+  await new Promise(resolve=>setTimeout(resolve,80));
+  setStage(18,"Preparando la fotografía…");
   await new Promise(resolve=>setTimeout(resolve,30));
-  warped=warpUsingCorners();
-  setStage(55,"Hoja enderezada. Comprobando las respuestas…");
+  warpedData=await warpWithBrowserCanvas();
+  setStage(55,"Hoja enderezada. Leyendo las 20 respuestas…");
   await new Promise(resolve=>setTimeout(resolve,30));
-  const read=await readAnswers(warped);
+  const read=await readAnswers(warpedData);
   stopProgress();
   if(read.unclear.length){
    result.innerHTML=`<div class="hintbox"><strong>Examen no corregido, mala lectura de:</strong> ${read.unclear.join(", ")}.${read.blank.length?`<br>En blanco: ${read.blank.join(", ")}.`:""}<br>No se calcula la nota.</div>`;
@@ -207,10 +202,9 @@ grade.addEventListener("click",async()=>{
   read.answers.forEach((a,i)=>{if(a===null)return;if(a===key[i])ok++;else{bad++;wrong.push(i+1);}});
   result.innerHTML=`<div class="successbox"><strong>Examen corregido · Modelo ${selectedModel}</strong><div class="stats"><div class="stat"><b>${ok}</b>Correctas</div><div class="stat"><b>${bad}</b>Incorrectas</div><div class="stat"><b>${read.blank.length}</b>En blanco</div></div>${wrong.length?`<div class="detail">Incorrectas: ${wrong.join(", ")}</div>`:""}${read.blank.length?`<div class="detail">En blanco: ${read.blank.join(", ")}</div>`:""}</div>`;
  }catch(e){
-  stopProgress();cvLoadPromise=null;window.__cvPromiseObserved=false;
+  stopProgress();
   result.innerHTML=`<div class="hintbox"><strong>No se ha podido procesar el examen.</strong><br>${e.message||"Error al procesar la imagen."}</div>`;
  }finally{
-  stopProgress();if(warped)warped.delete();
-  grade.disabled=!(imageEl&&corners.length===4);grade.textContent="Enderezar y procesar examen";
+  stopProgress();grade.disabled=!(imageEl&&corners.length===4);grade.textContent="Enderezar y procesar examen";
  }
 });
