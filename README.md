@@ -10,3 +10,7 @@ Uso:
 La aplicación transforma la hoja a la plantilla y compara con la clave seleccionada. No depende de detectar automáticamente los bordes. El procesamiento usa OpenCV.js desde CDN y requiere Internet.
 
 IMPORTANTE: esta es una implementación de calibración manual. La localización de las esquinas queda en manos del usuario; la lectura de círculos/bolígrafo debe validarse con fotografías reales antes de utilizarla para calificar. Si alguna respuesta se detecta como ambigua, no se calcula nota.
+
+
+## Corrección de carga de OpenCV
+OpenCV.js se carga ahora de forma diferida y espera tanto si la biblioteca se presenta como Promise como si el runtime WebAssembly tarda en inicializarse. El botón muestra el estado «Procesando…» y presenta mensajes visibles si faltan las cuatro esquinas o si falla la descarga de la biblioteca.

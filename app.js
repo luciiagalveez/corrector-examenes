@@ -51,11 +51,29 @@ undo.addEventListener("click",()=>{corners.pop();drawCanvas();promptText();});
 reset.addEventListener("click",()=>{corners=[];drawCanvas();promptText();});
 
 function waitCV(){return new Promise((resolve,reject)=>{
- const start=Date.now(),timer=setInterval(()=>{
-  if(window.cv&&cv.Mat&&cv.getPerspectiveTransform){clearInterval(timer);cvReady=true;resolve();}
-  else if(Date.now()-start>30000){clearInterval(timer);reject(new Error("No se ha podido cargar el módulo de imagen. Comprueba Internet y vuelve a intentarlo."));}
- },250);
-});}
+ const started=Date.now();
+ const check=()=>{
+  // OpenCV.js may expose cv as a Promise while its WebAssembly runtime starts.
+  if(window.cv && typeof window.cv.then==="function"){
+   const pending=window.cv;
+   pending.then(realCv=>{window.cv=realCv;check();}).catch(()=>reject(new Error("No se pudo iniciar OpenCV. Recarga la página y comprueba la conexión.")));
+   return;
+  }
+  if(window.cv && window.cv.Mat && window.cv.getPerspectiveTransform){resolve();return;}
+  if(Date.now()-started>35000){reject(new Error("El módulo de lectura no ha terminado de cargar. Comprueba Internet, recarga la página y vuelve a probar."));return;}
+  setTimeout(check,200);
+ };
+ if(window.cv){check();return;}
+ const old=document.getElementById("opencv-loader");
+ if(old){old.addEventListener("load",check,{once:true});old.addEventListener("error",()=>reject(new Error("No se pudo descargar OpenCV.js. Comprueba la conexión a Internet.")),{once:true});return;}
+ const script=document.createElement("script");
+ script.id="opencv-loader";
+ script.src="https://docs.opencv.org/4.x/opencv.js";
+ script.async=true;
+ script.onload=check;
+ script.onerror=()=>reject(new Error("No se pudo descargar OpenCV.js. Comprueba la conexión a Internet."));
+ document.head.appendChild(script);
+ });}
 function warpUsingCorners(){
  const src=cv.imread(imageEl);
  const srcPts=cv.matFromArray(4,1,cv.CV_32FC2,corners.flatMap(p=>[p.x,p.y]));
@@ -88,8 +106,9 @@ function readAnswers(warped){
  gray.delete();return {answers,blank,unclear};
 }
 grade.addEventListener("click",async()=>{
- if(!imageEl||corners.length!==4)return;
- grade.disabled=true;result.innerHTML='<div class="hintbox">Enderezando la hoja y leyendo las respuestas…</div>';
+ if(!imageEl){result.innerHTML='<div class="hintbox">Primero selecciona una fotografía.</div>';return;}
+ if(corners.length!==4){result.innerHTML='<div class="hintbox">Marca las cuatro esquinas de la hoja antes de procesar.</div>';return;}
+ grade.disabled=true;grade.textContent="Procesando…";result.innerHTML='<div class="hintbox">Enderezando la hoja y leyendo las respuestas…</div>';
  let warped=null;
  try{
   await waitCV();warped=warpUsingCorners();const read=readAnswers(warped);
@@ -100,5 +119,5 @@ grade.addEventListener("click",async()=>{
   read.answers.forEach((a,i)=>{if(a===null)return;if(a===key[i])ok++;else{bad++;wrong.push(i+1);}});
   result.innerHTML=`<div class="successbox"><strong>Examen corregido · Modelo ${selectedModel}</strong><div class="stats"><div class="stat"><b>${ok}</b>Correctas</div><div class="stat"><b>${bad}</b>Incorrectas</div><div class="stat"><b>${read.blank.length}</b>En blanco</div></div>${wrong.length?`<div class="detail">Incorrectas: ${wrong.join(", ")}</div>`:""}${read.blank.length?`<div class="detail">En blanco: ${read.blank.join(", ")}</div>`:""}</div>`;
  }catch(e){result.innerHTML=`<div class="hintbox">${e.message||"Error al procesar la imagen."}</div>`;}
- finally{if(warped)warped.delete();grade.disabled=false;}
+ finally{if(warped)warped.delete();grade.disabled=!(imageEl&&corners.length===4);grade.textContent="Enderezar y procesar examen";}
 });
